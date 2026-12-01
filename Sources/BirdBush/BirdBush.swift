@@ -24,9 +24,22 @@
 import Numerics
 
 public final class BirdBush<U> {
-    var ids = [U]()
-    var coords = [Double]()
+    private(set) var ids = [U]()
+    private(set) var coords = [Double]()
     public let nodeSize: Int
+
+    /// The number of points in the index.
+    public var count: Int { ids.count }
+
+    /// Whether the index contains no points.
+    public var isEmpty: Bool { ids.isEmpty }
+
+    // Designated initializer for already kd-sorted storage (used by `Codable` decoding).
+    init(ids: [U], coords: [Double], nodeSize: Int) {
+        self.ids = ids
+        self.coords = coords
+        self.nodeSize = nodeSize
+    }
 
     /// Builds a k-d tree from a `Sequence`. The data split into a pair of arrays, one of the `Double`
     /// coordinates and one of the `U` IDs. Sorting is done using the Floyd-Rivest selection algorithm.
@@ -35,14 +48,20 @@ public final class BirdBush<U> {
     ///
     /// - Parameter locations: The points to build the k-d tree.
     /// - Parameter nodeSize: The number of elements at which the k-d tree will cease indexing.
+    ///   Must be at least 1.
     /// - Parameter getID: A function to get the id from a point.
-    /// - Parameter getX: A function to get the x coordinate from a point.
-    /// - Parameter getY: A function to get the y coordinate from a point.
+    /// - Parameter getX: A function to get the x coordinate from a point. Must be finite.
+    /// - Parameter getY: A function to get the y coordinate from a point. Must be finite.
     public init<S: Sequence>(locations: S, nodeSize: Int = 64, getID: (S.Element) -> U, getX: (S.Element) -> Double, getY: (S.Element) -> Double) {
+        precondition(nodeSize >= 1, "BirdBush nodeSize must be at least 1 (got \(nodeSize))")
         for location in locations {
+            let x = getX(location)
+            let y = getY(location)
+            precondition(x.isFinite && y.isFinite,
+                         "BirdBush coordinates must be finite (got x: \(x), y: \(y)); NaN/infinite coordinates corrupt the kd partition")
             ids.append(getID(location))
-            coords.append(getX(location))
-            coords.append(getY(location))
+            coords.append(x)
+            coords.append(y)
         }
         self.nodeSize = nodeSize
         sortKD(left: 0, right: ids.count - 1, axis: 0)
@@ -51,7 +70,7 @@ public final class BirdBush<U> {
     private func sortKD(left: Int, right: Int, axis: Int) {
         if right - left <= nodeSize { return }
 
-        let mid = (left + right) / 2 // middle index
+        let mid = left + (right - left) / 2 // middle index
 
         // sort ids and coords around the middle index so that the halves lie
         // either left/right or top/bottom correspondingly (taking turns)
@@ -124,4 +143,43 @@ public final class BirdBush<U> {
     }
 }
 
-extension BirdBush: Codable where U: Codable { }
+// `ids` and `coords` are only mutated while building the index in `init`;
+// afterwards a BirdBush is effectively immutable, so it is safe to share
+// across tasks when its IDs are.
+extension BirdBush: @unchecked Sendable where U: Sendable { }
+
+extension BirdBush: Codable where U: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case ids, coords, nodeSize
+    }
+
+    public convenience init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let ids = try container.decode([U].self, forKey: .ids)
+        let coords = try container.decode([Double].self, forKey: .coords)
+        let nodeSize = try container.decode(Int.self, forKey: .nodeSize)
+        guard coords.count == 2 * ids.count else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .coords, in: container,
+                debugDescription: "coords.count (\(coords.count)) must be 2 * ids.count (\(ids.count))")
+        }
+        guard nodeSize >= 1 else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .nodeSize, in: container,
+                debugDescription: "nodeSize must be at least 1 (got \(nodeSize))")
+        }
+        guard coords.allSatisfy({ $0.isFinite }) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .coords, in: container,
+                debugDescription: "coords must all be finite")
+        }
+        self.init(ids: ids, coords: coords, nodeSize: nodeSize)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ids, forKey: .ids)
+        try container.encode(coords, forKey: .coords)
+        try container.encode(nodeSize, forKey: .nodeSize)
+    }
+}

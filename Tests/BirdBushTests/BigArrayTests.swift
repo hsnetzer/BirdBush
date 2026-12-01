@@ -26,7 +26,7 @@ class BigArrayTests: XCTestCase {
         for _ in 1...1000 {
             let randX = Double.random(in: 0...100)
             let randY = Double.random(in: 0...100)
-            let nearest = bigIndex.nearest(qx: randX, qy: randY)
+            let nearest = bigIndex.nearest(qx: randX, qy: randY)!
             let brute = bigIndex.bruteNN(queryLon: randX, queryLat: randY, maxResults: 1, distFunc: BirdBush<Any>.sqDist).first!
             XCTAssertEqual(nearest.0, brute.0)
             XCTAssertEqual(nearest.1, brute.1)

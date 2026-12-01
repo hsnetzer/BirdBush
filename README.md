@@ -1,25 +1,21 @@
 # BirdBush
 
-[![CI Status](https://img.shields.io/travis/hsnetzer/BirdBush.svg?style=flat)](https://travis-ci.org/hsnetzer/BirdBush)
-[![Version](https://img.shields.io/cocoapods/v/BirdBush.svg?style=flat)](https://cocoapods.org/pods/BirdBush)
+[![CI Status](https://github.com/hsnetzer/BirdBush/actions/workflows/swift.yml/badge.svg)](https://github.com/hsnetzer/BirdBush/actions/workflows/swift.yml)
 [![License](https://img.shields.io/cocoapods/l/BirdBush.svg?style=flat)](https://cocoapods.org/pods/BirdBush)
-[![Platform](https://img.shields.io/cocoapods/p/BirdBush.svg?style=flat)](https://cocoapods.org/pods/BirdBush)
 
 Swift implementation of a 2D binary space partitioning tree. The data is stored in a pair of arrays, making serialization very straightforward. Besides the classic k-d tree queries, BirdBush also implements a geographical nearest neighbor search based on [geokdbush](https://github.com/mourner/geokdbush). 
 
 For a mutable, non-geographical k-d tree see [KDTree](https://github.com/Bersaelor/KDTree).
 
-## Example
-
-To run the example project, clone the repo, and run `pod install` from the Example directory first.
-
 ## Installation
 
-BirdBush is available through [CocoaPods](https://cocoapods.org). To install it, simply add the following line to your Podfile:
+BirdBush is available through the Swift Package Manager. Add it as a dependency in your `Package.swift`:
 
-```ruby
-pod 'BirdBush'
+```swift
+.package(url: "https://github.com/hsnetzer/BirdBush.git", from: "0.8.0")
 ```
+
+then add `"BirdBush"` to your target's dependencies.
 
 ## Documentation
 
@@ -52,9 +48,9 @@ Returns the closest points to a given geographical location in order of increasi
 
 Returns the central angle (radians) of a haversine returned by `around`. To convert central angle to distance, multiply by earth's radius in units of your choosing, e.g. 6.371e6 meters. 
 
-#### nearest(qx: Double, qy: Double) -> (U, Double)
+#### nearest(qx: Double, qy: Double) -> (U, Double)?
 
-Returns the closest point to query coordinates. Return type is `(U, Double)` where `U` is type for the location ids, specified by `BirdBush<U>` when you initialized. The second value is the squared euclidean distance between the points. 
+Returns the closest point to query coordinates, or `nil` when the index is empty. Return type is `(U, Double)?` where `U` is type for the location ids, specified by `BirdBush<U>` when you initialized. The second value is the squared euclidean distance between the points.
 
 - `qx`: query point x coord.
 - `qy`: query point y coord.

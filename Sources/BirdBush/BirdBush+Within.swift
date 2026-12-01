@@ -22,17 +22,18 @@
 //
 
 extension BirdBush {
-    /// Finds all points within a given disance of the query point.
+    /// Finds all points within a given distance of the query point.
     ///
     /// - Parameter qx: The x coordinate of the query point.
     /// - Parameter qy: The y coordinate of the query point.
     /// - Parameter r: The maximum distance to search within.
     ///
-    /// - Returns: An array of the IDs of all points whose Euclidean distance
-    /// from the query point is less than or equal to `r`.
-    ///
-    /// - Complexity: O(log *n*), where *n* is the number of points in the tree.
+    /// - Returns: The IDs of all points whose Euclidean distance from the
+    /// query point is less than or equal to `r`, in unspecified order.
+    /// Returns an empty array when the index is empty, `r` is negative,
+    /// or `r` is NaN.
     public func within(qx: Double, qy: Double, r: Double) -> [U] {
+        guard r >= 0, !ids.isEmpty else { return [] }
         var stack = [0, ids.count - 1, 0]
         var result = [U]()
         let r2 = r * r
@@ -42,6 +43,8 @@ extension BirdBush {
             let axis = stack.popLast()!
             let right = stack.popLast()!
             let left = stack.popLast()!
+
+            if left > right { continue }
 
             // if we reached "tree node", search linearly
             if right - left <= nodeSize {
@@ -57,7 +60,7 @@ extension BirdBush {
             }
 
             // otherwise find the middle index
-            let mid = (left + right) / 2
+            let mid = left + (right - left) / 2
 
             // include the middle item if it's in range
             let xCoord = coords[2 * mid]

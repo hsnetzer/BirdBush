@@ -43,28 +43,44 @@ extension BirdBush {
         case node(left: Int, right: Int, axis: Int, minLon: Double, maxLon: Double, minLat: Double, maxLat: Double)
     }
 
+    /// Earth radius in meters, used to convert `maxDistance` to a central angle.
+    static var earthRadiusMeters: Double { 6.371e6 }
+
     /**
-     Finds the nearest neighors to a point on the earth's surface.
+     Finds the nearest neighbors to a point on the earth's surface.
+
+     Coordinates stored in the index and the query point are assumed to be
+     longitudes in \[-180, 180\] and latitudes in \[-90, 90\] (as `x` and `y`
+     respectively, set up via `getX`/`getY` at build time).
 
      - Parameters:
         - lon: The longitude of the query point.
         - lat: The latitude of the query point.
-        - maxResults: The maximum number of neighbors to return.
-        - maxDistance: The maximum distance in meters of neighbors to return.
+        - maxResults: The maximum number of neighbors to return. Values
+          less than or equal to zero return no results.
+        - maxDistance: The maximum distance in meters of neighbors to
+          return. Negative or NaN values return no results; values at or
+          beyond half the earth's circumference return every point
+          (subject to `maxResults`).
 
-     - Returns: An array of `(U, Double)` representing the ids and distances
-     of the nearest neighbors, in ascending order of distance.
+     - Returns: An array of `(U, Double)` representing the ids and
+     **haversine distances** (in \[0, 1\], not meters) of the nearest
+     neighbors, in ascending order of distance. Convert a haversine to
+     meters with `centralAngle(_:) * 6.371e6`.
     */
     public func around(lon: Double,
                        lat: Double,
                        maxResults: Int = .max,
                        maxDistance: Double = .greatestFiniteMagnitude) -> [(U, Double)] {
-        var maxHaverSinDist = 1.0, result = [(U, Double)]()
-        guard ids.count > 0 else { return result }
+        var result = [(U, Double)]()
+        guard !ids.isEmpty, maxResults > 0 else { return result }
+        guard maxDistance >= 0 else { return result }
 
-        if maxDistance != .greatestFiniteMagnitude {
-            maxHaverSinDist = .hav(maxDistance / 6.371e6)
-        }
+        // `hav` is periodic, so angles beyond π would wrap and filter out
+        // far points; clamp distances at half the earth's circumference.
+        let maxHaverSinDist = maxDistance >= .pi * BirdBush.earthRadiusMeters
+            ? 1.0
+            : Double.hav(maxDistance / BirdBush.earthRadiusMeters)
 
         // a distance-sorted priority queue that will contain both points and kd-tree nodes
         var queue = PriorityQueue<QueueElement>(ascending: true)
@@ -83,7 +99,9 @@ extension BirdBush {
         while let noder = node {
             switch noder {
             case let .node(left, right, axis, minLon, maxLon, minLat, maxLat):
-                if right - left <= nodeSize { // leaf node
+                if left > right {
+                    // empty segment: nothing to expand; fall through to draining
+                } else if right - left <= nodeSize { // leaf node
 
                     // add all points of the leaf node to the queue
                     for index in left...right {
@@ -96,7 +114,7 @@ extension BirdBush {
                     }
                 } else { // not a leaf node (has child nodes)
 
-                    let mid = (left + right) / 2 // middle index
+                    let mid = left + (right - left) / 2 // middle index
                     let midLon = coords[2 * mid]
                     let midLat = coords[2 * mid + 1]
 
@@ -161,7 +179,7 @@ extension BirdBush {
                         let candidate = queue.pop()!
                         if candidate.dist > maxHaverSinDist { return result }
                         result.append((id, candidate.dist))
-                        if result.count == maxResults { return result }
+                        if result.count >= maxResults { return result }
                     } else {
                         break
                     }
@@ -169,8 +187,11 @@ extension BirdBush {
 
                 // the next closest kd-tree node
                 node = queue.pop()?.payload
-            default:
-                print("error not a node")
+            case .point:
+                // Unreachable: points at the head of the queue are drained
+                // above, so `node` only ever holds node payloads. Advance
+                // anyway instead of spinning if that invariant ever breaks.
+                node = queue.pop()?.payload
             }
         }
         return result
@@ -239,11 +260,18 @@ extension BirdBush {
     /**
      Calculate the central angle in radians of a given haversine. The mathematical domain
      of this function is [0, 1] and the range is [0, π]. This function increases monotonically.
+     Inputs outside [0, 1] (possible at the extremes through floating-point rounding)
+     are clamped instead of returning NaN.
 
      - parameter hav: The haversine to calculate the central angle from.
     */
+    public static func centralAngle(_ hav: Double) -> Double {
+        2 * .asin(.sqrt(min(max(hav, 0), 1)))
+    }
+
+    /// Instance forwarding to `BirdBush.centralAngle(_:)`, kept for source compatibility.
     public func centralAngle(_ hav: Double) -> Double {
-        2 * .asin(.sqrt(hav))
+        BirdBush.centralAngle(hav)
     }
 
     private static func vertexLat(lat: Double, haverSinDLon: Double) -> Double {

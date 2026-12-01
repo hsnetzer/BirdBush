@@ -94,7 +94,7 @@ class CitiesTests: XCTestCase {
             let randLon = randomCity.lon + .random(in: -wiggle..<wiggle)
 
             let nnGeo = citiesIndex.around(lon: randLon, lat: randLat, maxResults: 1).first!.0
-            let nearest = citiesIndex.nearest(qx: randLon, qy: randLat).0
+            let nearest = citiesIndex.nearest(qx: randLon, qy: randLat)!.0
             if nnGeo != nearest {
                 let cityGeo = cities.first(where: { $0.name == nnGeo })!
                 let cityNon = cities.first(where: { $0.name == nearest })!
@@ -148,6 +148,6 @@ extension BirdBush {
                 break
             }
         }
-        return []
+        return result
     }
 }

@@ -12,10 +12,14 @@ extension BirdBush {
     /// - Parameter qy: The y coordinate of the query point.
     ///
     /// - Returns: A `(U, Double)` where the first element is the ID of the nearest neighbor
-    /// and the second element is the Euclidean distance to the query point.
+    /// and the second element is the **squared** Euclidean distance to the query point,
+    /// or `nil` when the index is empty. When several points are equally near,
+    /// any one of them may be returned.
     ///
-    /// - Complexity: O(log *n*), where *n* is the number of points in the tree.
-    public func nearest(qx: Double, qy: Double) -> (U, Double) {
+    /// - Complexity: Expected O(log *n*), worst case O(*n*), where *n* is the
+    /// number of points in the tree.
+    public func nearest(qx: Double, qy: Double) -> (U, Double)? {
+        guard !ids.isEmpty else { return nil }
         return nearestWith(qx: qx,
                            qy: qy,
                            left: 0,
@@ -35,6 +39,8 @@ extension BirdBush {
         var newBest = bestID
         var newBestDist = bestDist
 
+        guard left <= right else { return (newBest, newBestDist) }
+
         if right - left <= nodeSize {
             for index in left...right {
                 let thisDist = BirdBush.sqDist(coords[2 * index],
@@ -49,7 +55,7 @@ extension BirdBush {
         }
 
         // otherwise find the middle index
-        let mid = (left + right) / 2
+        let mid = left + (right - left) / 2
         let nextAxis = 1 - axis
 
         // include the middle item if it's in range

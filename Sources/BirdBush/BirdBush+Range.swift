@@ -22,16 +22,18 @@
 //
 
 extension BirdBush {
-    /// Finds the nearest neighbor to a given point.
+    /// Finds all points inside an axis-aligned box, inclusive of the edges.
     ///
-    /// - Parameter qx: The x coordinate of the query point.
-    /// - Parameter qy: The y coordinate of the query point.
+    /// - Parameter minX: The minimum x coordinate of the box.
+    /// - Parameter minY: The minimum y coordinate of the box.
+    /// - Parameter maxX: The maximum x coordinate of the box.
+    /// - Parameter maxY: The maximum y coordinate of the box.
     ///
-    /// - Returns: A `(U, Double)` where the first element is the ID of the nearest neighbor
-    /// and the second element is the Euclidean distance to the query point.
-    ///
-    /// - Complexity: O(log *n*), where *n* is the number of points in the tree.
+    /// - Returns: The IDs of all points with `minX <= x <= maxX` and
+    /// `minY <= y <= maxY`, in unspecified order. Returns an empty array when
+    /// the index is empty or a minimum exceeds its maximum.
     public func range(minX: Double, minY: Double, maxX: Double, maxY: Double) -> [U] {
+        guard !ids.isEmpty else { return [] }
         var stack = [0, ids.count - 1, 0]
         var result = [U]()
 
@@ -40,6 +42,8 @@ extension BirdBush {
             let axis = stack.popLast()!
             let right = stack.popLast()!
             let left = stack.popLast()!
+
+            if left > right { continue }
 
             // if we reached a "tree node", search linearly
             if right - left <= nodeSize {
@@ -54,7 +58,7 @@ extension BirdBush {
             }
 
             // otherwise find the middle index
-            let mid = (left + right) / 2
+            let mid = left + (right - left) / 2
 
             // include the middle item if it's in range
             let xCoord = coords[2 * mid]
